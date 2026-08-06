@@ -1,0 +1,1637 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SPMGP - Sistem Pengurusan Maklumat Geospatial Pertahanan</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* ============================================================
+           ROOT VARIABLES - LIGHT & DARK MODE
+        ============================================================ */
+        :root {
+            --primary: #2e7d32;
+            --primary-dark: #1b5e20;
+            --primary-light: #e8f5e9;
+            --accent: #d88d00;
+            --danger: #c62828;
+            --bg: #f4f7f6;
+            --panel: rgba(255,255,255,0.98);
+            --border: #c8d6ce;
+            --text: #2e3d32;
+            --text-sub: #5f6e63;
+            --shadow: 0 5px 20px rgba(0,0,0,0.06);
+            --radius: 10px;
+        }
+        body.dark-mode {
+            --primary: #4caf50;
+            --primary-dark: #388e3c;
+            --primary-light: #1b2e1c;
+            --accent: #ffb300;
+            --danger: #ef5350;
+            --bg: #121212;
+            --panel: #1e1e1e;
+            --border: #333;
+            --text: #e0e0e0;
+            --text-sub: #9e9e9e;
+            --shadow: 0 5px 20px rgba(0,0,0,0.3);
+        }
+
+        /* ============================================================
+           GLOBAL RESET & BASE
+        ============================================================ */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body, html {
+            font-family: 'Inter', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            height: 100vh;
+            overflow-x: hidden;
+            transition: background 0.3s, color 0.3s;
+        }
+        body::before {
+            content: "";
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-image: url('https://images.unsplash.com/photo-1524661135-423995f22d0b?ixlib=rb-1.2.1&auto=format&fit=crop&w=1920&q=80');
+            background-size: 150%;
+            opacity: 0.08; z-index: -2;
+            animation: panMap 60s ease-in-out infinite alternate;
+        }
+        body::after {
+            content: "";
+            position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
+            background-image: radial-gradient(var(--border) 1px, transparent 1px);
+            background-size: 40px 40px; opacity: 0.3; z-index: -1;
+        }
+        @keyframes panMap {
+            0% { background-position: 0% 0%; }
+            50% { background-position: 100% 50%; }
+            100% { background-position: 50% 100%; }
+        }
+        @keyframes fadeIn { from { opacity:0; transform:scale(0.97); } to { opacity:1; transform:scale(1); } }
+        @keyframes slideDown { from { opacity:0; transform:translateY(-10px); } to { opacity:1; transform:translateY(0); } }
+        @keyframes spin { to { transform: rotate(360deg); } }
+
+        /* ============================================================
+           LOGIN PAGE
+        ============================================================ */
+        .login-container {
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            height: 100vh; animation: fadeIn 0.8s ease-out;
+        }
+        .login-box {
+            background: var(--panel);
+            padding: 45px 40px;
+            border-radius: 14px;
+            border: 1px solid var(--border);
+            box-shadow: 0 15px 40px rgba(0,0,0,0.1);
+            text-align: center;
+            width: 100%; max-width: 380px;
+        }
+        .login-logo { font-size: 3em; margin-bottom: 10px; }
+        .login-box h2 {
+            color: var(--primary);
+            text-transform: uppercase;
+            letter-spacing: 3px;
+            font-size: 1.4em;
+            margin-bottom: 6px;
+        }
+        .login-box p.subtitle { font-size: 0.85em; color: var(--text-sub); margin-bottom: 28px; line-height: 1.5; }
+        .input-group { margin-bottom: 14px; position: relative; }
+        .input-group input {
+            width: 100%; padding: 13px 15px;
+            background: var(--bg); border: 1.5px solid var(--border);
+            color: var(--text); border-radius: 8px;
+            outline: none; font-family: 'Inter', sans-serif;
+            font-size: 1em; transition: all 0.3s;
+        }
+        .input-group input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46,125,50,0.15); }
+        .btn-login {
+            width: 100%; padding: 13px;
+            background: var(--primary); border: none;
+            color: #fff; font-family: 'Inter', sans-serif;
+            font-size: 1em; font-weight: 700;
+            letter-spacing: 2px; border-radius: 8px;
+            cursor: pointer; transition: all 0.3s;
+            text-transform: uppercase; margin-top: 5px;
+        }
+        .btn-login:hover { background: var(--primary-dark); box-shadow: 0 5px 20px rgba(27,94,32,0.25); transform: translateY(-1px); }
+        .btn-login:active { transform: translateY(0); }
+        #error-msg { color: var(--danger); font-size: 0.9em; margin-top: 12px; font-weight: 600; display: none; }
+        .login-footer { margin-top: 20px; font-size: 0.78em; color: var(--text-sub); }
+
+        /* ============================================================
+           LOADING OVERLAY
+        ============================================================ */
+        #loading-overlay {
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.5);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            z-index: 9999; display: none;
+        }
+        .spinner {
+            width: 50px; height: 50px;
+            border: 5px solid rgba(255,255,255,0.2);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        #loading-overlay p { color: #fff; margin-top: 15px; font-weight: 600; letter-spacing: 1px; }
+
+        /* ============================================================
+           DASHBOARD LAYOUT
+        ============================================================ */
+        .dashboard-container {
+            display: none; padding: 25px;
+            max-width: 1800px; margin: 0 auto;
+            animation: fadeIn 0.6s ease-out;
+        }
+
+        /* HEADER */
+        .header-dash {
+            display: flex; justify-content: space-between; align-items: center;
+            background: var(--panel); padding: 18px 25px;
+            border-radius: var(--radius); border: 1px solid var(--border);
+            box-shadow: var(--shadow); margin-bottom: 25px;
+            flex-wrap: wrap; gap: 15px;
+        }
+        .header-title h1 { color: var(--primary); font-size: 1.3em; letter-spacing: 1px; }
+        .header-title .mode-badge {
+            display: inline-block; padding: 3px 10px;
+            border-radius: 20px; font-size: 0.78em;
+            font-weight: 600; margin-top: 4px;
+            letter-spacing: 0.5px;
+        }
+        .mode-admin { background: #e8f5e9; color: var(--primary); }
+        .mode-viewer { background: #fff3e0; color: #e65100; }
+        body.dark-mode .mode-admin { background: #1b3a1c; color: #81c784; }
+        body.dark-mode .mode-viewer { background: #3e2000; color: #ffb74d; }
+
+        .user-controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .user-greeting { color: var(--text-sub); font-weight: 600; font-size: 0.95em; }
+
+        /* DARK MODE TOGGLE */
+        .dark-toggle {
+            background: var(--bg); border: 1.5px solid var(--border);
+            color: var(--text); width: 40px; height: 40px;
+            border-radius: 50%; cursor: pointer; font-size: 1.1em;
+            display: flex; align-items: center; justify-content: center;
+            transition: all 0.3s;
+        }
+        .dark-toggle:hover { border-color: var(--primary); background: var(--primary-light); }
+
+        /* DROPDOWN MENU */
+        .dropdown { position: relative; display: inline-block; }
+        .dropbtn {
+            background: var(--panel); border: 1.5px solid var(--border);
+            color: var(--text); padding: 9px 16px; border-radius: 8px;
+            cursor: pointer; font-family: 'Inter', sans-serif;
+            font-weight: 600; transition: 0.3s; font-size: 0.95em;
+        }
+        .dropbtn:hover { border-color: var(--primary); background: var(--primary-light); }
+        .dropdown-content {
+            display: none; position: absolute; right: 0;
+            background: var(--panel); min-width: 220px;
+            box-shadow: 0 8px 25px rgba(0,0,0,0.12);
+            z-index: 200; border: 1px solid var(--border);
+            border-radius: 10px; margin-top: 8px; overflow: hidden;
+            animation: slideDown 0.2s ease-out;
+        }
+        .dropdown-content a {
+            color: var(--text); padding: 12px 18px;
+            text-decoration: none; display: flex;
+            align-items: center; gap: 10px;
+            border-bottom: 1px solid var(--border);
+            font-weight: 500; transition: 0.2s;
+            font-size: 0.95em;
+        }
+        .dropdown-content a:last-child { border-bottom: none; }
+        .dropdown-content a:hover { background: var(--primary-light); color: var(--primary); padding-left: 22px; }
+        .dropdown-content a.danger { color: var(--danger); }
+        .dropdown-content a.danger:hover { background: #ffebee; color: var(--danger); }
+        body.dark-mode .dropdown-content a.danger:hover { background: #3b0000; }
+        .show-dropdown { display: block !important; }
+
+        /* ============================================================
+           STATS GRID
+        ============================================================ */
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 20px; margin-bottom: 25px;
+        }
+        .stat-card {
+            background: var(--panel); padding: 22px;
+            border-radius: var(--radius); border: 1px solid var(--border);
+            border-top: 4px solid var(--primary);
+            box-shadow: var(--shadow); transition: transform 0.2s;
+        }
+        .stat-card:nth-child(2) { border-top-color: #0288d1; }
+        .stat-card:nth-child(3) { border-top-color: #d81b60; }
+        .stat-card h3 {
+            margin-bottom: 15px; color: var(--text);
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 10px; font-size: 0.85em;
+            letter-spacing: 1.5px; text-transform: uppercase;
+        }
+        .rank-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(85px, 1fr)); gap: 10px; }
+        .rank-item {
+            background: var(--bg); padding: 12px 8px;
+            text-align: center; border-radius: 8px;
+            border: 1px solid var(--border);
+            transition: all 0.2s; font-size: 0.85em; font-weight: 600;
+        }
+        .rank-item:hover { transform: translateY(-3px); border-color: var(--primary); box-shadow: 0 5px 15px rgba(46,125,50,0.12); }
+        .rank-item span.count { display: block; font-size: 1.9em; font-weight: 700; color: var(--primary); line-height: 1.2; margin-top: 4px; }
+        .stat-card:nth-child(2) .rank-item span.count { color: #0288d1; }
+        .stat-card:nth-child(3) .rank-item span.count { color: #d81b60; }
+
+        /* ============================================================
+           SEARCH & FILTER BAR
+        ============================================================ */
+        .filter-bar {
+            background: var(--panel); padding: 18px 20px;
+            border-radius: var(--radius); border: 1px solid var(--border);
+            box-shadow: var(--shadow); margin-bottom: 20px;
+            display: flex; gap: 12px; flex-wrap: wrap; align-items: center;
+        }
+        .filter-bar input, .filter-bar select {
+            padding: 9px 14px; border: 1.5px solid var(--border);
+            border-radius: 7px; font-family: 'Inter', sans-serif;
+            font-size: 0.9em; background: var(--bg); color: var(--text);
+            outline: none; transition: 0.3s; flex: 1; min-width: 150px;
+        }
+        .filter-bar input:focus, .filter-bar select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46,125,50,0.1); }
+        .filter-bar label { font-weight: 600; font-size: 0.85em; color: var(--text-sub); white-space: nowrap; }
+        .btn-clear-filter {
+            padding: 9px 16px; background: transparent;
+            border: 1.5px solid var(--danger); color: var(--danger);
+            border-radius: 7px; cursor: pointer;
+            font-family: 'Inter', sans-serif; font-size: 0.9em;
+            font-weight: 600; transition: 0.2s; white-space: nowrap;
+        }
+        .btn-clear-filter:hover { background: var(--danger); color: #fff; }
+
+        /* ============================================================
+           TABLE SECTION
+        ============================================================ */
+        .table-section {
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 20px;
+            box-shadow: var(--shadow);
+        }
+        .table-header-flex {
+            display: flex; justify-content: space-between;
+            align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 12px;
+        }
+        .table-section h3 { color: var(--text); font-size: 0.9em; letter-spacing: 1.5px; text-transform: uppercase; }
+        .table-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+        .btn-action {
+            padding: 9px 16px; border-radius: 7px;
+            cursor: pointer; font-family: 'Inter', sans-serif;
+            font-size: 0.88em; font-weight: 600;
+            transition: all 0.2s; border: 1.5px solid;
+            white-space: nowrap;
+        }
+        .btn-green { border-color: var(--primary); color: var(--primary); background: transparent; }
+        .btn-green:hover { background: var(--primary); color: #fff; }
+        .btn-amber { border-color: var(--accent); color: var(--accent); background: transparent; }
+        .btn-amber:hover { background: var(--accent); color: #fff; }
+        .btn-blue { border-color: #0288d1; color: #0288d1; background: transparent; }
+        .btn-blue:hover { background: #0288d1; color: #fff; }
+        .btn-red { border-color: var(--danger); color: var(--danger); background: transparent; }
+        .btn-red:hover { background: var(--danger); color: #fff; }
+
+        .table-wrapper { overflow-x: auto; max-height: 520px; }
+        table { width: 100%; border-collapse: collapse; white-space: nowrap; }
+        th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9em; }
+        th {
+            background: var(--primary-light); color: var(--primary);
+            font-weight: 700; letter-spacing: 0.8px;
+            position: sticky; top: 0; z-index: 10;
+            font-size: 0.82em; text-transform: uppercase;
+        }
+        body.dark-mode th { background: #1a2e1a; }
+        tr:hover td { background: var(--primary-light); }
+        body.dark-mode tr:hover td { background: #1a2e1a; }
+        td.col-nama { font-weight: 700; border-left: 3px solid var(--primary); }
+        td[contenteditable="true"] { outline: none; transition: background 0.2s; }
+        td[contenteditable="true"]:hover, td[contenteditable="true"]:focus {
+            background: var(--primary-light) !important;
+            box-shadow: inset 0 0 0 2px var(--primary);
+            cursor: text;
+        }
+        .btn-delete {
+            background: #ffebee; border: 1px solid var(--danger);
+            color: var(--danger); border-radius: 5px;
+            padding: 4px 10px; cursor: pointer;
+            font-weight: 700; font-size: 0.85em; transition: 0.2s;
+        }
+        .btn-delete:hover { background: var(--danger); color: #fff; }
+        body.dark-mode .btn-delete { background: #3b0000; }
+
+        /* PAGINATION */
+        .pagination {
+            display: flex; justify-content: space-between;
+            align-items: center; margin-top: 15px;
+            flex-wrap: wrap; gap: 10px;
+        }
+        .pagination-info { font-size: 0.85em; color: var(--text-sub); }
+        .pagination-btns { display: flex; gap: 6px; }
+        .page-btn {
+            padding: 6px 12px; border: 1.5px solid var(--border);
+            border-radius: 6px; cursor: pointer; font-family: 'Inter', sans-serif;
+            font-size: 0.85em; background: var(--panel); color: var(--text);
+            transition: 0.2s; font-weight: 600;
+        }
+        .page-btn:hover, .page-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+
+        /* ADMIN ONLY ELEMENTS */
+        body.viewer-mode .admin-only { display: none !important; }
+        .table-note { font-size: 0.8em; color: var(--text-sub); margin-top: 10px; }
+
+        /* TOAST */
+        #save-toast {
+            position: fixed; bottom: 25px; right: 25px;
+            background: var(--primary); color: #fff;
+            padding: 12px 22px; border-radius: 10px;
+            font-weight: 600; box-shadow: 0 8px 20px rgba(0,0,0,0.2);
+            opacity: 0; transition: opacity 0.4s;
+            pointer-events: none; z-index: 9000; font-size: 0.9em;
+        }
+
+        /* ============================================================
+           MODALS
+        ============================================================ */
+        .modal {
+            display: none; position: fixed; z-index: 1000;
+            inset: 0; background: rgba(0,0,0,0.5);
+            backdrop-filter: blur(4px);
+            overflow-y: auto;
+        }
+        .modal-content {
+            background: var(--panel); margin: 4% auto;
+            padding: 30px; border-radius: 14px;
+            box-shadow: 0 15px 50px rgba(0,0,0,0.2);
+            width: 95%; max-width: 1300px;
+            animation: slideDown 0.3s ease-out;
+            position: relative;
+        }
+        .modal-content.sm { max-width: 420px; }
+        .modal-content.md { max-width: 700px; }
+        .close-modal {
+            position: absolute; top: 18px; right: 22px;
+            color: var(--text-sub); font-size: 1.6em;
+            cursor: pointer; font-weight: 700; transition: 0.2s;
+            line-height: 1; background: none; border: none;
+        }
+        .close-modal:hover { color: var(--danger); }
+        .modal-title {
+            font-size: 1.1em; font-weight: 700;
+            color: var(--text); margin-bottom: 20px;
+            padding-bottom: 15px; border-bottom: 1px solid var(--border);
+            display: flex; align-items: center; gap: 10px;
+        }
+
+        /* FORM INSIDE MODAL */
+        .form-group { margin-bottom: 16px; }
+        .form-group label { display: block; margin-bottom: 6px; font-weight: 600; font-size: 0.9em; color: var(--text); }
+        .form-group input, .form-group select {
+            width: 100%; padding: 11px 14px;
+            background: var(--bg); border: 1.5px solid var(--border);
+            color: var(--text); border-radius: 7px;
+            outline: none; font-family: 'Inter', sans-serif;
+            font-size: 0.95em; transition: 0.3s;
+        }
+        .form-group input:focus, .form-group select:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(46,125,50,0.1); }
+        .btn-submit {
+            width: 100%; padding: 12px;
+            background: var(--primary); color: #fff;
+            border: none; border-radius: 7px;
+            font-weight: 700; cursor: pointer;
+            font-family: 'Inter', sans-serif;
+            font-size: 0.95em; text-transform: uppercase;
+            letter-spacing: 1px; transition: 0.3s; margin-top: 5px;
+        }
+        .btn-submit:hover { background: var(--primary-dark); }
+
+        /* PROFILE INFO */
+        .profile-info {
+            background: var(--bg); padding: 16px;
+            border-radius: 8px; border: 1px dashed var(--border);
+            margin-bottom: 18px;
+        }
+        .profile-info p { margin: 7px 0; font-size: 0.92em; }
+        .profile-info span.val { color: var(--primary); font-weight: 700; }
+
+        /* ANALYSIS TABLE */
+        .analysis-controls { margin-bottom: 18px; }
+        .analysis-controls label { font-weight: 600; font-size: 0.9em; color: var(--text-sub); margin-right: 10px; }
+        .analysis-select {
+            background: var(--bg); color: var(--text);
+            border: 1.5px solid var(--border); padding: 9px 14px;
+            font-family: 'Inter', sans-serif; font-size: 0.9em;
+            border-radius: 7px; outline: none; cursor: pointer; min-width: 220px;
+        }
+        .analysis-table-container { overflow-x: auto; }
+        .analysis-table { width: 100%; border-collapse: collapse; text-align: center; }
+        .analysis-table th, .analysis-table td { border: 1px solid var(--border); padding: 9px 12px; font-size: 0.85em; }
+        .analysis-table th { position: static; }
+        .analysis-table th.grp-pegawai { background: #e8f5e9; color: var(--primary); }
+        .analysis-table th.grp-llp { background: #e3f2fd; color: #0288d1; }
+        .analysis-table th.grp-awam { background: #fce4ec; color: #d81b60; }
+        body.dark-mode .analysis-table th.grp-pegawai { background: #1a2e1a; }
+        body.dark-mode .analysis-table th.grp-llp { background: #0d1e2e; }
+        body.dark-mode .analysis-table th.grp-awam { background: #2e0d1a; }
+        .analysis-table td.col-kriteria { text-align: left; font-weight: 600; background: var(--bg); }
+        .total-col { font-weight: 700; color: var(--accent); }
+        .total-row td { font-weight: 700; background: var(--primary-light); color: var(--primary); }
+
+        /* ACTIVITY LOG TABLE */
+        .log-table { width: 100%; border-collapse: collapse; }
+        .log-table th, .log-table td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.88em; }
+        .log-table th { background: var(--primary-light); color: var(--primary); font-weight: 700; position: static; }
+        .log-table tr:hover td { background: var(--primary-light); }
+        .log-badge {
+            display: inline-block; padding: 2px 8px;
+            border-radius: 12px; font-size: 0.78em; font-weight: 700;
+        }
+        .log-add { background: #e8f5e9; color: var(--primary); }
+        .log-edit { background: #e3f2fd; color: #0288d1; }
+        .log-delete { background: #ffebee; color: var(--danger); }
+        body.dark-mode .log-add { background: #1a2e1a; }
+        body.dark-mode .log-edit { background: #0d1e2e; }
+        body.dark-mode .log-delete { background: #2e0d0d; }
+
+        /* MANAGE USERS TABLE */
+        .user-table { width: 100%; border-collapse: collapse; }
+        .user-table th, .user-table td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--border); font-size: 0.9em; }
+        .user-table th { background: var(--primary-light); color: var(--primary); font-weight: 700; position: static; }
+        .role-badge {
+            display: inline-block; padding: 3px 10px;
+            border-radius: 12px; font-size: 0.8em; font-weight: 700;
+        }
+        .role-admin { background: #e8f5e9; color: var(--primary); }
+        .role-viewer { background: #fff3e0; color: #e65100; }
+        body.dark-mode .role-admin { background: #1a2e1a; }
+        body.dark-mode .role-viewer { background: #2e1a00; }
+
+        /* ============================================================
+           RESPONSIVE
+        ============================================================ */
+        @media (max-width: 900px) {
+            .stats-grid { grid-template-columns: 1fr; }
+            .header-dash { flex-direction: column; align-items: flex-start; }
+            .filter-bar { flex-direction: column; }
+            .filter-bar input, .filter-bar select { min-width: 100%; }
+            .table-header-flex { flex-direction: column; align-items: flex-start; }
+            .table-actions { width: 100%; }
+            .btn-action { flex: 1; text-align: center; }
+            .dashboard-container { padding: 15px; }
+        }
+        @media (max-width: 600px) {
+            .login-box { padding: 30px 22px; }
+            .modal-content { margin: 2% auto; padding: 20px 16px; }
+            .modal-content.sm { margin: 5% auto; }
+            h1 { font-size: 1.1em; }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ================================================================
+     LOADING OVERLAY
+================================================================ -->
+<div id="loading-overlay">
+    <div class="spinner"></div>
+    <p id="loading-text">Memuatkan data...</p>
+</div>
+
+<!-- ================================================================
+     LOGIN PAGE
+================================================================ -->
+<div id="login-page" class="login-container">
+    <div class="login-box">
+        <div class="login-logo">🛡️</div>
+        <h2>SPMGP</h2>
+        <p class="subtitle">Sistem Pengurusan Maklumat<br>Geospatial Pertahanan</p>
+        <div class="input-group">
+            <input type="text" id="userid" placeholder="Log In ID" autocomplete="username">
+        </div>
+        <div class="input-group">
+            <input type="password" id="password" placeholder="Kata Laluan" autocomplete="current-password">
+        </div>
+        <button class="btn-login" onclick="checkLogin()">🔐 Akses Sistem</button>
+        <p id="error-msg">⚠️ ID atau Kata Laluan tidak tepat. Cuba semula.</p>
+        <p class="login-footer">Versi 2.0 &bull; Bahagian Geospatial Pertahanan</p>
+    </div>
+</div>
+
+<!-- ================================================================
+     MAIN DASHBOARD
+================================================================ -->
+<div id="dashboard-page" class="dashboard-container">
+
+    <!-- HEADER -->
+    <div class="header-dash">
+        <div class="header-title">
+            <h1>🗺️ DASHBOARD STATISTIK KEANGGOTAAN</h1>
+            <span class="mode-badge mode-viewer" id="mode-badge">Mod Paparan</span>
+        </div>
+        <div class="user-controls">
+            <span class="user-greeting">Selamat datang, <strong id="display-userid-top">User</strong></span>
+            <button class="dark-toggle" onclick="toggleDarkMode()" title="Tukar Tema">🌙</button>
+            <div class="dropdown">
+                <button class="dropbtn" onclick="toggleDropdown()">⚙️ Menu ▾</button>
+                <div id="userDropdown" class="dropdown-content">
+                    <a href="#" onclick="openProfileModal()">👤 Profil Pengguna</a>
+                    <a href="#" onclick="openChangePassModal()">🔑 Tukar Kata Laluan</a>
+                    <a href="#" class="admin-only" onclick="openManageUsersModal()">👥 Urus Pengguna</a>
+                    <a href="#" class="admin-only" onclick="openLogModal()">📋 Log Aktiviti</a>
+                    <a href="#" class="danger" onclick="logoutApp()">🚪 Log Keluar</a>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- STATS CARDS -->
+    <div class="stats-grid">
+        <div class="stat-card">
+            <h3>📊 Statistik Pegawai <span style="font-size:0.7em;font-weight:400;opacity:0.6;">(Auto-Kira)</span></h3>
+            <div class="rank-list" id="stat-pegawai"></div>
+        </div>
+        <div class="stat-card">
+            <h3>📊 Statistik Anggota LLP <span style="font-size:0.7em;font-weight:400;opacity:0.6;">(Auto-Kira)</span></h3>
+            <div class="rank-list" id="stat-llp"></div>
+        </div>
+        <div class="stat-card">
+            <h3>📊 Kakitangan Awam <span style="font-size:0.7em;font-weight:400;opacity:0.6;">(Auto-Kira)</span></h3>
+            <div class="rank-list" id="stat-awam"></div>
+        </div>
+    </div>
+
+    <!-- SEARCH & FILTER BAR -->
+    <div class="filter-bar">
+        <label>🔍 Cari:</label>
+        <input type="text" id="search-input" placeholder="Nama, No Tentera, Email..." oninput="applyFilter()">
+        <label>Pangkat:</label>
+        <select id="filter-pangkat" onchange="applyFilter()">
+            <option value="">-- Semua --</option>
+        </select>
+        <label>Status:</label>
+        <select id="filter-status" onchange="applyFilter()">
+            <option value="">-- Semua --</option>
+            <option>Kahwin</option>
+            <option>Bujang</option>
+            <option>Duda/Janda</option>
+        </select>
+        <button class="btn-clear-filter" onclick="clearFilter()">✕ Kosongkan</button>
+    </div>
+
+    <!-- DATA TABLE -->
+    <div class="table-section">
+        <div class="table-header-flex">
+            <h3>📋 Butir-Butir Terperinci <span id="record-count" style="font-size:0.8em;font-weight:400;color:var(--text-sub);"></span></h3>
+            <div class="table-actions">
+                <button class="btn-action btn-green admin-only" onclick="openAddRowModal()">➕ Tambah Anggota</button>
+                <button class="btn-action btn-amber" onclick="openAnalysisModal()">📊 Analisis Pangkat</button>
+                <button class="btn-action btn-blue" onclick="exportToCSV()">⬇️ Muat Turun CSV</button>
+                <button class="btn-action btn-red" onclick="printPDF()">🖨️ Cetak / PDF</button>
+            </div>
+        </div>
+        <div class="table-wrapper">
+            <table id="dataTable">
+                <thead>
+                    <tr>
+                        <th>Bil</th>
+                        <th>No Tentera</th>
+                        <th>Pangkat / Gred</th>
+                        <th class="col-nama">Nama</th>
+                        <th>Status</th>
+                        <th>Alamat Tempat Tinggal</th>
+                        <th>Akademik</th>
+                        <th>Nama Pasangan</th>
+                        <th>Bil. Anak</th>
+                        <th>TATADEMMOT</th>
+                        <th>Tred Kepakaran</th>
+                        <th>TMT</th>
+                        <th>TTP</th>
+                        <th>Email</th>
+                        <th>Catatan</th>
+                        <th class="admin-only">Tindakan</th>
+                    </tr>
+                </thead>
+                <tbody id="table-body"></tbody>
+            </table>
+        </div>
+        <div class="pagination">
+            <div class="pagination-info" id="pagination-info"></div>
+            <div class="pagination-btns" id="pagination-btns"></div>
+        </div>
+        <p class="table-note admin-only">💾 Data disimpan ke Google Sheets secara automatik setiap kali anda membuat perubahan.</p>
+        <p class="table-note viewer-note" style="display:none;">👁️ Anda dalam mod paparan sahaja. Hubungi Admin untuk membuat perubahan.</p>
+    </div>
+</div>
+
+<div id="save-toast">✔️ Perubahan Disimpan</div>
+
+<!-- ================================================================
+     MODAL: PROFIL
+================================================================ -->
+<div id="profileModal" class="modal">
+    <div class="modal-content sm">
+        <button class="close-modal" onclick="closeModal('profileModal')">&times;</button>
+        <div class="modal-title">👤 Profil Pengguna</div>
+        <div class="profile-info">
+            <p>Log In ID &nbsp;: <span class="val" id="info-id">-</span></p>
+            <p>Tahap Akses : <span class="val" id="info-role">-</span></p>
+            <p>Sambungan &nbsp;: <span class="val" id="info-conn">-</span></p>
+        </div>
+        <p style="font-size:0.85em;color:var(--text-sub);line-height:1.6;">
+            Sistem direka khas untuk Bahagian Geospatial Pertahanan. Hanya pentadbir (Admin) dibenarkan untuk menambah, mengedit dan memadam rekod.
+        </p>
+    </div>
+</div>
+
+<!-- ================================================================
+     MODAL: TUKAR KATA LALUAN
+================================================================ -->
+<div id="passwordModal" class="modal">
+    <div class="modal-content sm">
+        <button class="close-modal" onclick="closeModal('passwordModal')">&times;</button>
+        <div class="modal-title">🔑 Tukar Kata Laluan</div>
+        <div class="form-group">
+            <label>Kata Laluan Semasa</label>
+            <input type="password" id="old-pass" placeholder="Masukkan kata laluan sedia ada">
+        </div>
+        <div class="form-group">
+            <label>Kata Laluan Baharu</label>
+            <input type="password" id="new-pass" placeholder="Minimum 6 aksara">
+        </div>
+        <div class="form-group">
+            <label>Sahkan Kata Laluan Baharu</label>
+            <input type="password" id="confirm-pass" placeholder="Ulang kata laluan baharu">
+        </div>
+        <button class="btn-submit" onclick="submitChangePassword()">Kemaskini Kata Laluan</button>
+    </div>
+</div>
+
+<!-- ================================================================
+     MODAL: URUS PENGGUNA (ADMIN ONLY)
+================================================================ -->
+<div id="manageUsersModal" class="modal">
+    <div class="modal-content md">
+        <button class="close-modal" onclick="closeModal('manageUsersModal')">&times;</button>
+        <div class="modal-title">👥 Urus Pengguna</div>
+        <div style="overflow-x:auto; margin-bottom:20px;">
+            <table class="user-table" id="users-table-body-wrap">
+                <thead><tr>
+                    <th>Log In ID</th><th>Kata Laluan</th><th>Peranan</th><th>Tindakan</th>
+                </tr></thead>
+                <tbody id="users-table-body"></tbody>
+            </table>
+        </div>
+        <hr style="border-color:var(--border);margin-bottom:20px;">
+        <p style="font-weight:700;margin-bottom:12px;font-size:0.95em;">➕ Tambah Pengguna Baharu</p>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:10px;align-items:end;">
+            <div class="form-group" style="margin:0">
+                <label>Log In ID</label>
+                <input type="text" id="new-user-id" placeholder="contoh: ali123">
+            </div>
+            <div class="form-group" style="margin:0">
+                <label>Kata Laluan</label>
+                <input type="password" id="new-user-pass" placeholder="Min. 6 aksara">
+            </div>
+            <div class="form-group" style="margin:0">
+                <label>Peranan</label>
+                <select id="new-user-role">
+                    <option value="viewer">Viewer (Paparan)</option>
+                    <option value="admin">Admin (Edit)</option>
+                </select>
+            </div>
+            <button class="btn-action btn-green" style="height:42px;white-space:nowrap;" onclick="addNewUser()">Tambah</button>
+        </div>
+    </div>
+</div>
+
+<!-- ================================================================
+     MODAL: TAMBAH ANGGOTA
+================================================================ -->
+<div id="addRowModal" class="modal">
+    <div class="modal-content md">
+        <button class="close-modal" onclick="closeModal('addRowModal')">&times;</button>
+        <div class="modal-title">➕ Tambah Anggota Baharu</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+            <div class="form-group"><label>No Tentera</label><input type="text" id="add-notentera" placeholder="contoh: 3011223"></div>
+            <div class="form-group"><label>Pangkat / Gred</label>
+                <select id="add-pangkat">
+                    <option value="">-- Pilih --</option>
+                    <optgroup label="PEGAWAI"><option>Brig Jen</option><option>Kol</option><option>Lt Kol</option><option>Mej</option><option>Kapt</option><option>Lt</option><option>Lt M</option></optgroup>
+                    <optgroup label="ANGGOTA LLP"><option>PW 1</option><option>PW 2</option><option>SSjn</option><option>Sjn</option><option>Kpl</option><option>LKpl</option><option>Pbt</option></optgroup>
+                    <optgroup label="KAKITANGAN AWAM"><option>J48</option><option>J44</option><option>J36</option><option>J29</option><option>JA5</option><option>W29</option><option>N29</option><option>N19</option><option>N11</option><option>H11</option></optgroup>
+                </select>
+            </div>
+            <div class="form-group" style="grid-column:span 2;"><label>Nama Penuh</label><input type="text" id="add-nama" placeholder="contoh: Mohd Ali bin Abu"></div>
+            <div class="form-group"><label>Status Perkahwinan</label>
+                <select id="add-status"><option>Kahwin</option><option>Bujang</option><option>Duda/Janda</option></select>
+            </div>
+            <div class="form-group"><label>Bilangan Anak</label><input type="number" id="add-anak" placeholder="0" min="0"></div>
+            <div class="form-group" style="grid-column:span 2;"><label>Alamat Tempat Tinggal</label><input type="text" id="add-alamat" placeholder="contoh: Kuarters Kementah, Kuala Lumpur"></div>
+            <div class="form-group"><label>Tahap Akademik</label><input type="text" id="add-akademik" placeholder="contoh: Ijazah Geospatial"></div>
+            <div class="form-group"><label>Nama Pasangan</label><input type="text" id="add-pasangan" placeholder="(jika berkenaan)"></div>
+            <div class="form-group"><label>TATADEMMOT</label><input type="text" id="add-tata" placeholder="contoh: 12/05/2030"></div>
+            <div class="form-group"><label>Tred Kepakaran</label><input type="text" id="add-tred" placeholder="contoh: Kartografi"></div>
+            <div class="form-group"><label>TMT</label><input type="text" id="add-tmt" placeholder="contoh: 01/01/2010"></div>
+            <div class="form-group"><label>TTP</label><input type="text" id="add-ttp" placeholder="contoh: 01/01/2030"></div>
+            <div class="form-group"><label>Email</label><input type="email" id="add-email" placeholder="contoh: ali@mod.gov.my"></div>
+            <div class="form-group"><label>Catatan</label><input type="text" id="add-catatan" placeholder="contoh: Siap Siaga, Kursus"></div>
+        </div>
+        <button class="btn-submit" style="margin-top:20px;" onclick="submitAddRow()">💾 Simpan Anggota</button>
+    </div>
+</div>
+
+<!-- ================================================================
+     MODAL: ANALISIS
+================================================================ -->
+<div id="analysisModal" class="modal">
+    <div class="modal-content">
+        <button class="close-modal" onclick="closeModal('analysisModal')">&times;</button>
+        <div class="modal-title">📊 Laporan Analisis Terperinci Mengikut Pangkat</div>
+        <div class="analysis-controls">
+            <label>Pilih Kriteria:</label>
+            <select id="analysis-col" class="analysis-select" onchange="generateAnalysis()">
+                <option value="4">Status Perkahwinan</option>
+                <option value="6">Tahap Akademik</option>
+                <option value="8">Bilangan Anak</option>
+                <option value="10">Tred Kepakaran</option>
+                <option value="14">Catatan / Status Semasa</option>
+            </select>
+        </div>
+        <div class="analysis-table-container" id="analysis-result"></div>
+    </div>
+</div>
+
+<!-- ================================================================
+     MODAL: LOG AKTIVITI
+================================================================ -->
+<div id="logModal" class="modal">
+    <div class="modal-content">
+        <button class="close-modal" onclick="closeModal('logModal')">&times;</button>
+        <div class="modal-title">📋 Log Aktiviti Sistem</div>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;flex-wrap:wrap;gap:10px;">
+            <p style="font-size:0.85em;color:var(--text-sub);">Rekod tindakan yang dibuat oleh semua pengguna (100 terkini)</p>
+            <button class="btn-action btn-red" onclick="clearLog()">🗑️ Kosongkan Log</button>
+        </div>
+        <div style="overflow-x:auto;max-height:500px;">
+            <table class="log-table">
+                <thead><tr>
+                    <th>#</th><th>Masa</th><th>Pengguna</th><th>Tindakan</th><th>Butiran</th>
+                </tr></thead>
+                <tbody id="log-table-body"></tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- ================================================================
+     JAVASCRIPT
+================================================================ -->
+<script>
+    // ================================================================
+    // CONFIGURATION — ISI MAKLUMAT DI BAWAH SELEPAS SETUP GOOGLE SHEETS
+    // ================================================================
+    const CONFIG = {
+        // LANGKAH 4: Letak URL Google Apps Script anda di sini
+        // Contoh: 'https://script.google.com/macros/s/AKfycbxXXXXX/exec'
+        APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw9srUeDgjeeGOtP8sruUrRJ9zO1-JBQ3bPQFi6DFrbPPHDuTd7adnDxQGZazVMzTI6EQ/exec',
+
+        // Nama sheet dalam Google Sheets anda
+        DATA_SHEET: 'Data',
+        USERS_SHEET: 'Users',
+        LOG_SHEET: 'Log'
+    };
+
+    // ================================================================
+    // DATA & STATE
+    // ================================================================
+    const validPegawai = ['Brig Jen','Kol','Lt Kol','Mej','Kapt','Lt','Lt M'];
+    const validLLP     = ['PW 1','PW 2','SSjn','Sjn','Kpl','LKpl','Pbt'];
+    const validAwam    = ['J48','J44','J36','J29','JA5','W29','N29','N19','N11','H11'];
+    const allRanks     = [...validPegawai, ...validLLP, ...validAwam];
+
+    let currentUserId   = '';
+    let currentUserRole = 'viewer';
+    let allData         = [];   // semua data dari Sheets
+    let filteredData    = [];   // data selepas filter/search
+    let allUsers        = [];   // senarai pengguna
+    let activityLog     = [];   // log aktiviti (localStorage)
+
+    // Pagination
+    const ROWS_PER_PAGE = 25;
+    let currentPage = 1;
+
+    // ================================================================
+    // FALLBACK: JIKA GOOGLE SHEETS BELUM SETUP, GUNA LOCALSTORAGE
+    // ================================================================
+    function isConfigured() {
+        return CONFIG.APPS_SCRIPT_URL && CONFIG.APPS_SCRIPT_URL !== 'LETAK_URL_APPS_SCRIPT_DI_SINI';
+    }
+
+    const defaultUsers = [
+        { id: 'Syahriel3644', pass: 'Syahriel123', role: 'admin' },
+        { id: 'mazlizan',     pass: '3009435',      role: 'viewer' },
+        { id: 'abdulsalam',   pass: '1151704',      role: 'viewer' }
+    ];
+
+    function getUsersLocal() {
+        let db = localStorage.getItem('spmgp_users_v2');
+        return db ? JSON.parse(db) : JSON.parse(JSON.stringify(defaultUsers));
+    }
+    function saveUsersLocal(arr) {
+        localStorage.setItem('spmgp_users_v2', JSON.stringify(arr));
+    }
+    function getDataLocal() {
+        let db = localStorage.getItem('spmgp_data_v2');
+        return db ? JSON.parse(db) : [];
+    }
+    function saveDataLocal(arr) {
+        localStorage.setItem('spmgp_data_v2', JSON.stringify(arr));
+    }
+    function getLogLocal() {
+        let db = localStorage.getItem('spmgp_log_v2');
+        return db ? JSON.parse(db) : [];
+    }
+    function saveLogLocal(arr) {
+        localStorage.setItem('spmgp_log_v2', JSON.stringify(arr));
+    }
+
+    // ================================================================
+    // GOOGLE APPS SCRIPT API CALLS
+    // ================================================================
+    async function apiCall(action, payload = {}) {
+        if (!isConfigured()) return null;
+        try {
+            showLoading('Menyambung ke pelayan...');
+            const params = new URLSearchParams({ action, ...payload });
+            const res = await fetch(CONFIG.APPS_SCRIPT_URL + '?' + params.toString());
+            const json = await res.json();
+            hideLoading();
+            return json;
+        } catch (e) {
+            hideLoading();
+            console.warn('API call gagal, guna localStorage:', e);
+            return null;
+        }
+    }
+
+    async function apiPost(action, body = {}) {
+        if (!isConfigured()) return null;
+        try {
+            const res = await fetch(CONFIG.APPS_SCRIPT_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ action, ...body })
+            });
+            return await res.json();
+        } catch (e) {
+            console.warn('POST gagal:', e);
+            return null;
+        }
+    }
+
+    // ================================================================
+    // LOGIN
+    // ================================================================
+    async function checkLogin() {
+        const uid  = document.getElementById('userid').value.trim();
+        const pwd  = document.getElementById('password').value;
+        const errEl = document.getElementById('error-msg');
+        errEl.style.display = 'none';
+
+        if (!uid || !pwd) { errEl.style.display = 'block'; errEl.textContent = '⚠️ Sila isi ID dan Kata Laluan.'; return; }
+
+        showLoading('Mengesahkan identiti...');
+
+        let matchedUser = null;
+
+        if (isConfigured()) {
+            // Check via Apps Script
+            const result = await apiCall('login', { userId: uid, password: pwd });
+            if (result && result.success) {
+                matchedUser = { id: uid, role: result.role };
+            }
+        } else {
+            // Fallback: localStorage
+            allUsers = getUsersLocal();
+            matchedUser = allUsers.find(u => u.id === uid && u.pass === pwd);
+        }
+
+        hideLoading();
+
+        if (matchedUser) {
+            currentUserId   = matchedUser.id;
+            currentUserRole = matchedUser.role;
+
+            document.getElementById('display-userid-top').textContent = currentUserId.toUpperCase();
+            document.getElementById('info-id').textContent   = currentUserId;
+            document.getElementById('info-role').textContent = (currentUserRole === 'admin') ? 'PENTADBIR (Boleh Edit/Tambah/Padam)' : 'PEMERHATI (Baca Sahaja)';
+            document.getElementById('info-conn').textContent = isConfigured() ? '🟢 Google Sheets (Dalam Talian)' : '🟡 Penyimpanan Tempatan (Offline)';
+
+            const badge = document.getElementById('mode-badge');
+            if (currentUserRole === 'admin') {
+                document.body.classList.remove('viewer-mode');
+                badge.className = 'mode-badge mode-admin';
+                badge.textContent = '✏️ Mod Suntingan Aktif';
+                document.querySelector('.viewer-note') && (document.querySelector('.viewer-note').style.display = 'none');
+            } else {
+                document.body.classList.add('viewer-mode');
+                badge.className = 'mode-badge mode-viewer';
+                badge.textContent = '👁️ Mod Paparan Sahaja';
+                document.querySelector('.viewer-note') && (document.querySelector('.viewer-note').style.display = 'block');
+            }
+
+            document.getElementById('login-page').style.display  = 'none';
+            document.getElementById('dashboard-page').style.display = 'block';
+            document.body.style.overflowY = 'auto';
+
+            populatePangkatFilter();
+            await loadData();
+
+            addLog('LOGIN', '✅ Log masuk berjaya');
+        } else {
+            errEl.style.display = 'block';
+            errEl.textContent = '⚠️ ID atau Kata Laluan tidak tepat. Cuba semula.';
+        }
+    }
+
+    document.addEventListener('DOMContentLoaded', () => {
+        document.getElementById('password').addEventListener('keypress', e => { if (e.key === 'Enter') checkLogin(); });
+        document.getElementById('userid').addEventListener('keypress', e => { if (e.key === 'Enter') checkLogin(); });
+        // Load dark mode preference
+        if (localStorage.getItem('spmgp_dark') === '1') {
+            document.body.classList.add('dark-mode');
+            document.querySelector('.dark-toggle').textContent = '☀️';
+        }
+    });
+
+    // ================================================================
+    // LOAD DATA
+    // ================================================================
+    async function loadData() {
+        showLoading('Memuatkan data...');
+        let data = null;
+
+        if (isConfigured()) {
+            const result = await apiCall('getData');
+            if (result && result.success) {
+                data = result.data;
+            }
+        }
+
+        if (!data) {
+            // Fallback to localStorage
+            data = getDataLocal();
+        }
+
+        allData = data;
+        filteredData = [...allData];
+        currentPage = 1;
+        renderTable();
+        updateStats();
+        hideLoading();
+    }
+
+    // ================================================================
+    // RENDER TABLE WITH PAGINATION
+    // ================================================================
+    function renderTable() {
+        const tbody = document.getElementById('table-body');
+        tbody.innerHTML = '';
+
+        const start = (currentPage - 1) * ROWS_PER_PAGE;
+        const end   = start + ROWS_PER_PAGE;
+        const pageData = filteredData.slice(start, end);
+
+        if (filteredData.length === 0) {
+            tbody.innerHTML = `<tr><td colspan="16" style="text-align:center;padding:30px;color:var(--text-sub);font-style:italic;">Tiada rekod dijumpai.</td></tr>`;
+        } else {
+            pageData.forEach((row, i) => {
+                const globalIndex = start + i;
+                appendRowToTable(row, globalIndex + 1, globalIndex);
+            });
+        }
+
+        document.getElementById('record-count').textContent = `(${filteredData.length} rekod)`;
+        renderPagination();
+    }
+
+    function appendRowToTable(rowData, bil, dataIndex) {
+        const tbody = document.getElementById('table-body');
+        const tr = document.createElement('tr');
+        tr.dataset.index = dataIndex;
+
+        const cols = [
+            rowData[0] || '',  // No Tentera
+            rowData[1] || '',  // Pangkat
+            rowData[2] || '',  // Nama
+            rowData[3] || '',  // Status
+            rowData[4] || '',  // Alamat
+            rowData[5] || '',  // Akademik
+            rowData[6] || '',  // Pasangan
+            rowData[7] || '',  // Bil Anak
+            rowData[8] || '',  // TATADEMMOT
+            rowData[9] || '',  // Tred
+            rowData[10] || '', // TMT
+            rowData[11] || '', // TTP
+            rowData[12] || '', // Email
+            rowData[13] || ''  // Catatan
+        ];
+
+        let isEditable = (currentUserRole === 'admin') ? 'contenteditable="true"' : '';
+
+        let html = `<td style="text-align:center;font-weight:600;color:var(--text-sub);">${bil}</td>`;
+        cols.forEach((val, ci) => {
+            let cls = (ci === 2) ? 'col-nama' : '';
+            html += `<td ${isEditable} class="${cls}" oninput="onCellEdit(this, ${dataIndex})">${escapeHtml(val)}</td>`;
+        });
+        html += `<td class="admin-only"><button class="btn-delete" onclick="deleteRow(${dataIndex})">🗑️ Padam</button></td>`;
+
+        tr.innerHTML = html;
+        tbody.appendChild(tr);
+    }
+
+    function escapeHtml(text) {
+        if (!text) return '';
+        return String(text)
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;');
+    }
+
+    // ================================================================
+    // PAGINATION
+    // ================================================================
+    function renderPagination() {
+        const total = filteredData.length;
+        const totalPages = Math.ceil(total / ROWS_PER_PAGE);
+        const start = (currentPage - 1) * ROWS_PER_PAGE + 1;
+        const end   = Math.min(currentPage * ROWS_PER_PAGE, total);
+
+        document.getElementById('pagination-info').textContent =
+            total > 0 ? `Memaparkan ${start}–${end} daripada ${total} rekod` : '';
+
+        const btns = document.getElementById('pagination-btns');
+        btns.innerHTML = '';
+        if (totalPages <= 1) return;
+
+        const makeBtn = (label, page, disabled = false, active = false) => {
+            const b = document.createElement('button');
+            b.className = 'page-btn' + (active ? ' active' : '');
+            b.textContent = label;
+            b.disabled = disabled;
+            b.onclick = () => { currentPage = page; renderTable(); };
+            return b;
+        };
+
+        btns.appendChild(makeBtn('◀', currentPage - 1, currentPage === 1));
+
+        let pages = [];
+        if (totalPages <= 7) {
+            for (let i = 1; i <= totalPages; i++) pages.push(i);
+        } else {
+            pages = [1];
+            if (currentPage > 3) pages.push('...');
+            for (let i = Math.max(2, currentPage-1); i <= Math.min(totalPages-1, currentPage+1); i++) pages.push(i);
+            if (currentPage < totalPages - 2) pages.push('...');
+            pages.push(totalPages);
+        }
+
+        pages.forEach(p => {
+            if (p === '...') {
+                const s = document.createElement('span');
+                s.textContent = '…'; s.style.padding = '6px 8px'; s.style.color = 'var(--text-sub)';
+                btns.appendChild(s);
+            } else {
+                btns.appendChild(makeBtn(p, p, false, p === currentPage));
+            }
+        });
+
+        btns.appendChild(makeBtn('▶', currentPage + 1, currentPage === totalPages));
+    }
+
+    // ================================================================
+    // SEARCH & FILTER
+    // ================================================================
+    function populatePangkatFilter() {
+        const sel = document.getElementById('filter-pangkat');
+        allRanks.forEach(r => {
+            const opt = document.createElement('option');
+            opt.value = r; opt.textContent = r;
+            sel.appendChild(opt);
+        });
+    }
+
+    function applyFilter() {
+        const search  = document.getElementById('search-input').value.toLowerCase().trim();
+        const pangkat = document.getElementById('filter-pangkat').value;
+        const status  = document.getElementById('filter-status').value;
+
+        filteredData = allData.filter(row => {
+            const matchSearch = !search ||
+                (row[0] || '').toLowerCase().includes(search) ||  // No Tentera
+                (row[2] || '').toLowerCase().includes(search) ||  // Nama
+                (row[12] || '').toLowerCase().includes(search);   // Email
+
+            const matchPangkat = !pangkat || (row[1] || '').trim() === pangkat;
+            const matchStatus  = !status  || (row[3] || '').trim() === status;
+
+            return matchSearch && matchPangkat && matchStatus;
+        });
+
+        currentPage = 1;
+        renderTable();
+        updateStats();
+    }
+
+    function clearFilter() {
+        document.getElementById('search-input').value = '';
+        document.getElementById('filter-pangkat').value = '';
+        document.getElementById('filter-status').value = '';
+        filteredData = [...allData];
+        currentPage = 1;
+        renderTable();
+        updateStats();
+    }
+
+    // ================================================================
+    // EDIT CELL (INLINE)
+    // ================================================================
+    let editTimeout;
+    function onCellEdit(cell, dataIndex) {
+        if (currentUserRole !== 'admin') return;
+        clearTimeout(editTimeout);
+        editTimeout = setTimeout(async () => {
+            const row = cell.parentElement;
+            const cells = row.querySelectorAll('td');
+            const newRowData = [];
+            // cells: [Bil, col0..col13, Action]
+            for (let i = 1; i <= 14; i++) {
+                newRowData.push(cells[i] ? cells[i].innerText.trim() : '');
+            }
+            allData[dataIndex] = newRowData;
+            // Sync filtered
+            applyFilter();
+            updateStats();
+            await saveRow(dataIndex, newRowData);
+            addLog('EDIT', `Rekod #${dataIndex + 1} — ${newRowData[2] || '(tiada nama)'}`);
+            showToast();
+        }, 600);
+    }
+
+    async function saveRow(index, rowData) {
+        if (isConfigured()) {
+            await apiPost('updateRow', { index, rowData });
+        } else {
+            saveDataLocal(allData);
+        }
+    }
+
+    // ================================================================
+    // ADD ROW
+    // ================================================================
+    function openAddRowModal() {
+        ['add-notentera','add-nama','add-alamat','add-akademik','add-pasangan',
+         'add-tata','add-tred','add-tmt','add-ttp','add-email','add-catatan'].forEach(id => {
+            document.getElementById(id).value = '';
+        });
+        document.getElementById('add-pangkat').value = '';
+        document.getElementById('add-status').value = 'Kahwin';
+        document.getElementById('add-anak').value = '0';
+        document.getElementById('addRowModal').style.display = 'block';
+    }
+
+    async function submitAddRow() {
+        const newRow = [
+            document.getElementById('add-notentera').value.trim(),
+            document.getElementById('add-pangkat').value,
+            document.getElementById('add-nama').value.trim(),
+            document.getElementById('add-status').value,
+            document.getElementById('add-alamat').value.trim(),
+            document.getElementById('add-akademik').value.trim(),
+            document.getElementById('add-pasangan').value.trim(),
+            document.getElementById('add-anak').value.trim(),
+            document.getElementById('add-tata').value.trim(),
+            document.getElementById('add-tred').value.trim(),
+            document.getElementById('add-tmt').value.trim(),
+            document.getElementById('add-ttp').value.trim(),
+            document.getElementById('add-email').value.trim(),
+            document.getElementById('add-catatan').value.trim()
+        ];
+
+        if (!newRow[2]) { alert('Sila isi sekurang-kurangnya Nama anggota.'); return; }
+
+        showLoading('Menyimpan data...');
+        allData.push(newRow);
+
+        if (isConfigured()) {
+            await apiPost('addRow', { rowData: newRow });
+        } else {
+            saveDataLocal(allData);
+        }
+
+        filteredData = [...allData];
+        currentPage = Math.ceil(allData.length / ROWS_PER_PAGE);
+        renderTable();
+        updateStats();
+        hideLoading();
+        closeModal('addRowModal');
+        addLog('TAMBAH', `Anggota baharu: ${newRow[2]} (${newRow[1]})`);
+        showToast('✅ Anggota berjaya ditambah!');
+    }
+
+    // ================================================================
+    // DELETE ROW
+    // ================================================================
+    async function deleteRow(dataIndex) {
+        const nama = allData[dataIndex] ? allData[dataIndex][2] : 'rekod ini';
+        if (!confirm(`Adakah anda pasti untuk memadam rekod:\n"${nama}"?\n\nTindakan ini tidak boleh dibatalkan.`)) return;
+
+        showLoading('Memadam rekod...');
+        addLog('PADAM', `Memadam: ${nama} (indeks ${dataIndex + 1})`);
+        allData.splice(dataIndex, 1);
+
+        if (isConfigured()) {
+            await apiPost('deleteRow', { index: dataIndex });
+        } else {
+            saveDataLocal(allData);
+        }
+
+        filteredData = allData.filter((_, i) => filteredData.includes(allData[i]));
+        filteredData = [...allData]; // reset filter selepas delete
+        if (currentPage > Math.ceil(allData.length / ROWS_PER_PAGE)) currentPage = Math.max(1, currentPage - 1);
+        renderTable();
+        updateStats();
+        hideLoading();
+        showToast('🗑️ Rekod berjaya dipadam.');
+    }
+
+    // ================================================================
+    // STATS
+    // ================================================================
+    function updateStats() {
+        let counts = {};
+        allRanks.forEach(p => counts[p] = 0);
+
+        // Use filteredData for stats if filter is active, else allData
+        const src = (document.getElementById('search-input').value ||
+                     document.getElementById('filter-pangkat').value ||
+                     document.getElementById('filter-status').value) ? filteredData : allData;
+
+        src.forEach(row => {
+            const pangkat = (row[1] || '').trim();
+            const matched = allRanks.find(k => k.toLowerCase() === pangkat.toLowerCase());
+            if (matched) counts[matched]++;
+        });
+
+        const renderStat = (containerId, ranks) => {
+            document.getElementById(containerId).innerHTML = ranks
+                .map(p => `<div class="rank-item">${p}<span class="count">${counts[p]}</span></div>`)
+                .join('');
+        };
+
+        renderStat('stat-pegawai', validPegawai);
+        renderStat('stat-llp', validLLP);
+        renderStat('stat-awam', validAwam);
+    }
+
+    // ================================================================
+    // EXPORT CSV
+    // ================================================================
+    function exportToCSV() {
+        const headers = ['Bil','No Tentera','Pangkat/Gred','Nama','Status','Alamat','Akademik',
+                         'Nama Pasangan','Bil Anak','TATADEMMOT','Tred','TMT','TTP','Email','Catatan'];
+        let csv = headers.map(h => '"' + h + '"').join(',') + '\r\n';
+
+        filteredData.forEach((row, i) => {
+            const line = [i + 1, ...row].map(v => '"' + String(v || '').replace(/"/g, '""') + '"').join(',');
+            csv += line + '\r\n';
+        });
+
+        const bom = '\uFEFF'; // BOM for Excel compatibility
+        const blob = new Blob([bom + csv], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `Data_Geospatial_${new Date().toISOString().slice(0,10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        addLog('EXPORT', `Muat turun CSV (${filteredData.length} rekod)`);
+    }
+
+    // ================================================================
+    // PRINT / PDF
+    // ================================================================
+    function printPDF() {
+        const headers = ['Bil','No Tentera','Pangkat','Nama','Status','Alamat','Akademik',
+                         'Pasangan','Anak','TATADEMMOT','Tred','TMT','TTP','Email','Catatan'];
+        let rows = filteredData.map((row, i) =>
+            `<tr>${[i+1,...row].map(v => `<td>${v || ''}</td>`).join('')}</tr>`
+        ).join('');
+
+        const win = window.open('', '_blank');
+        win.document.write(`
+            <!DOCTYPE html><html><head>
+            <meta charset="UTF-8">
+            <title>Dashboard Geospatial Pertahanan</title>
+            <style>
+                body { font-family: Arial, sans-serif; font-size: 10px; padding: 15px; }
+                h2 { color: #2e7d32; text-align: center; margin-bottom: 5px; font-size: 14px; }
+                p.sub { text-align: center; color: #666; margin-bottom: 15px; font-size: 10px; }
+                table { width: 100%; border-collapse: collapse; }
+                th, td { border: 1px solid #ccc; padding: 5px 7px; text-align: left; }
+                th { background: #e8f5e9; color: #2e7d32; font-weight: bold; }
+                tr:nth-child(even) { background: #f9fbf9; }
+                @media print { body { padding: 0; } }
+            </style></head><body>
+            <h2>🛡️ DASHBOARD STATISTIK KEANGGOTAAN</h2>
+            <p class="sub">Bahagian Geospatial Pertahanan &bull; Dicetak: ${new Date().toLocaleString('ms-MY')}</p>
+            <table>
+                <thead><tr>${headers.map(h => `<th>${h}</th>`).join('')}</tr></thead>
+                <tbody>${rows}</tbody>
+            </table>
+            </body></html>`);
+        win.document.close();
+        setTimeout(() => { win.print(); }, 500);
+        addLog('CETAK', `Cetak PDF (${filteredData.length} rekod)`);
+    }
+
+    // ================================================================
+    // ANALYSIS MODAL
+    // ================================================================
+    function openAnalysisModal() {
+        document.getElementById('analysisModal').style.display = 'block';
+        generateAnalysis();
+    }
+
+    function generateAnalysis() {
+        const colIndex = parseInt(document.getElementById('analysis-col').value);
+        // colIndex from table perspective: 4=Status(row[3]), 6=Akademik(row[5]), 8=Anak(row[7]), 10=Tred(row[9]), 14=Catatan(row[13])
+        const dataColMap = { 4:3, 6:5, 8:7, 10:9, 14:13 };
+        const dci = dataColMap[colIndex] !== undefined ? dataColMap[colIndex] : colIndex - 1;
+
+        let dataAnalisis = {};
+        let totalByRank = {};
+        allRanks.forEach(p => totalByRank[p] = 0);
+        let totalAll = 0;
+
+        allData.forEach(row => {
+            const pangkat  = (row[1] || '').trim();
+            let kriteria   = (row[dci] || '').trim();
+            if (!kriteria) kriteria = '(Tiada Maklumat)';
+
+            if (!dataAnalisis[kriteria]) {
+                dataAnalisis[kriteria] = { Total: 0 };
+                allRanks.forEach(p => dataAnalisis[kriteria][p] = 0);
+            }
+
+            const mp = allRanks.find(k => k.toLowerCase() === pangkat.toLowerCase());
+            if (mp) {
+                dataAnalisis[kriteria][mp]++;
+                dataAnalisis[kriteria].Total++;
+                totalByRank[mp]++;
+                totalAll++;
+            }
+        });
+
+        let html = '<table class="analysis-table"><thead><tr>';
+        html += '<th rowspan="2" style="text-align:left;min-width:160px;">Kriteria</th>';
+        html += `<th colspan="${validPegawai.length}" class="grp-pegawai">PEGAWAI</th>`;
+        html += `<th colspan="${validLLP.length}" class="grp-llp">ANGGOTA LLP</th>`;
+        html += `<th colspan="${validAwam.length}" class="grp-awam">KAKITANGAN AWAM</th>`;
+        html += '<th rowspan="2" class="total-col">JUMLAH</th></tr><tr>';
+        validPegawai.forEach(p => html += `<th class="grp-pegawai">${p}</th>`);
+        validLLP.forEach(p => html += `<th class="grp-llp">${p}</th>`);
+        validAwam.forEach(p => html += `<th class="grp-awam">${p}</th>`);
+        html += '</tr></thead><tbody>';
+
+        Object.keys(dataAnalisis).sort().forEach(k => {
+            html += `<tr><td class="col-kriteria">${k}</td>`;
+            allRanks.forEach(p => { const v = dataAnalisis[k][p]; html += `<td>${v > 0 ? v : '-'}</td>`; });
+            html += `<td class="total-col">${dataAnalisis[k].Total}</td></tr>`;
+        });
+
+        html += '<tr class="total-row"><td class="col-kriteria">JUMLAH BESAR</td>';
+        allRanks.forEach(p => html += `<td>${totalByRank[p] > 0 ? totalByRank[p] : '0'}</td>`);
+        html += `<td class="total-col" style="font-size:1.1em;">${totalAll}</td></tr>`;
+        html += '</tbody></table>';
+
+        document.getElementById('analysis-result').innerHTML = html;
+    }
+
+    // ================================================================
+    // ACTIVITY LOG
+    // ================================================================
+    function addLog(action, detail) {
+        activityLog = getLogLocal();
+        const entry = {
+            time: new Date().toLocaleString('ms-MY'),
+            user: currentUserId,
+            action: action,
+            detail: detail
+        };
+        activityLog.unshift(entry);
+        if (activityLog.length > 100) activityLog = activityLog.slice(0, 100);
+        saveLogLocal(activityLog);
+    }
+
+    function openLogModal() {
+        activityLog = getLogLocal();
+        const tbody = document.getElementById('log-table-body');
+        tbody.innerHTML = '';
+
+        if (activityLog.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="5" style="text-align:center;color:var(--text-sub);padding:20px;">Tiada log aktiviti.</td></tr>';
+        } else {
+            activityLog.forEach((log, i) => {
+                const badgeClass = log.action === 'TAMBAH' ? 'log-add' :
+                                   log.action === 'PADAM'  ? 'log-delete' : 'log-edit';
+                tbody.innerHTML += `<tr>
+                    <td style="color:var(--text-sub);">${i + 1}</td>
+                    <td style="white-space:nowrap;">${log.time}</td>
+                    <td><strong>${log.user}</strong></td>
+                    <td><span class="log-badge ${badgeClass}">${log.action}</span></td>
+                    <td>${log.detail}</td>
+                </tr>`;
+            });
+        }
+        document.getElementById('logModal').style.display = 'block';
+    }
+
+    function clearLog() {
+        if (!confirm('Adakah anda pasti untuk mengosongkan semua log aktiviti?')) return;
+        saveLogLocal([]);
+        activityLog = [];
+        openLogModal();
+    }
+
+    // ================================================================
+    // MANAGE USERS
+    // ================================================================
+    function openManageUsersModal() {
+        allUsers = getUsersLocal();
+        renderUsersTable();
+        document.getElementById('manageUsersModal').style.display = 'block';
+    }
+
+    function renderUsersTable() {
+        const tbody = document.getElementById('users-table-body');
+        tbody.innerHTML = '';
+        allUsers.forEach((u, i) => {
+            tbody.innerHTML += `<tr>
+                <td><strong>${u.id}</strong></td>
+                <td style="font-family:monospace;color:var(--text-sub);">${'•'.repeat(u.pass.length)}</td>
+                <td><span class="role-badge ${u.role === 'admin' ? 'role-admin' : 'role-viewer'}">${u.role === 'admin' ? '👑 Admin' : '👁️ Viewer'}</span></td>
+                <td>${u.id !== 'Syahriel3644' ? `<button class="btn-delete" onclick="removeUser(${i})">Padam</button>` : '<span style="color:var(--text-sub);font-size:0.85em;">Super Admin</span>'}</td>
+            </tr>`;
+        });
+    }
+
+    function addNewUser() {
+        const id   = document.getElementById('new-user-id').value.trim();
+        const pass = document.getElementById('new-user-pass').value;
+        const role = document.getElementById('new-user-role').value;
+
+        if (!id || !pass) { alert('Sila isi ID dan Kata Laluan.'); return; }
+        if (pass.length < 6) { alert('Kata laluan mestilah sekurang-kurangnya 6 aksara.'); return; }
+        if (allUsers.find(u => u.id === id)) { alert('ID pengguna ini sudah wujud.'); return; }
+
+        allUsers.push({ id, pass, role });
+        saveUsersLocal(allUsers);
+        renderUsersTable();
+        document.getElementById('new-user-id').value = '';
+        document.getElementById('new-user-pass').value = '';
+        addLog('URUS', `Tambah pengguna baharu: ${id} (${role})`);
+        showToast('✅ Pengguna berjaya ditambah!');
+    }
+
+    function removeUser(index) {
+        const u = allUsers[index];
+        if (!confirm(`Padam pengguna "${u.id}"?`)) return;
+        addLog('URUS', `Padam pengguna: ${u.id}`);
+        allUsers.splice(index, 1);
+        saveUsersLocal(allUsers);
+        renderUsersTable();
+        showToast('🗑️ Pengguna dipadam.');
+    }
+
+    // ================================================================
+    // CHANGE PASSWORD
+    // ================================================================
+    function openChangePassModal() {
+        ['old-pass','new-pass','confirm-pass'].forEach(id => document.getElementById(id).value = '');
+        document.getElementById('passwordModal').style.display = 'block';
+    }
+
+    function submitChangePassword() {
+        const oldP = document.getElementById('old-pass').value;
+        const newP = document.getElementById('new-pass').value;
+        const conP = document.getElementById('confirm-pass').value;
+
+        const users = getUsersLocal();
+        const idx = users.findIndex(u => u.id === currentUserId);
+
+        if (idx === -1 || users[idx].pass !== oldP) {
+            alert('RALAT: Kata laluan semasa tidak tepat.'); return;
+        }
+        if (newP !== conP) { alert('RALAT: Pengesahan kata laluan tidak sepadan.'); return; }
+        if (newP.length < 6) { alert('RALAT: Kata laluan baharu mestilah sekurang-kurangnya 6 aksara.'); return; }
+
+        users[idx].pass = newP;
+        saveUsersLocal(users);
+        addLog('KATA LALUAN', 'Tukar kata laluan berjaya');
+        alert('✅ Kata laluan berjaya ditukar. Sila log masuk semula.');
+        closeModal('passwordModal');
+        logoutApp();
+    }
+
+    // ================================================================
+    // PROFILE MODAL
+    // ================================================================
+    function openProfileModal() {
+        document.getElementById('profileModal').style.display = 'block';
+    }
+
+    // ================================================================
+    // DARK MODE
+    // ================================================================
+    function toggleDarkMode() {
+        document.body.classList.toggle('dark-mode');
+        const isDark = document.body.classList.contains('dark-mode');
+        document.querySelector('.dark-toggle').textContent = isDark ? '☀️' : '🌙';
+        localStorage.setItem('spmgp_dark', isDark ? '1' : '0');
+    }
+
+    // ================================================================
+    // LOGOUT
+    // ================================================================
+    function logoutApp() {
+        addLog('LOGOUT', 'Log keluar');
+        currentUserId   = '';
+        currentUserRole = 'viewer';
+        allData = []; filteredData = [];
+        document.getElementById('userid').value = '';
+        document.getElementById('password').value = '';
+        document.getElementById('error-msg').style.display = 'none';
+        document.getElementById('dashboard-page').style.display = 'none';
+        document.getElementById('login-page').style.display = 'flex';
+        document.body.style.overflowY = 'hidden';
+    }
+
+    // ================================================================
+    // MODAL HELPERS
+    // ================================================================
+    function closeModal(id) { document.getElementById(id).style.display = 'none'; }
+
+    function toggleDropdown() {
+        document.getElementById('userDropdown').classList.toggle('show-dropdown');
+    }
+
+    window.onclick = function(e) {
+        if (!e.target.matches('.dropbtn') && !e.target.closest('.dropdown')) {
+            document.querySelectorAll('.dropdown-content').forEach(d => d.classList.remove('show-dropdown'));
+        }
+        ['analysisModal','profileModal','passwordModal','manageUsersModal','addRowModal','logModal'].forEach(id => {
+            const el = document.getElementById(id);
+            if (el && e.target === el) el.style.display = 'none';
+        });
+    };
+
+    // ================================================================
+    // LOADING & TOAST
+    // ================================================================
+    function showLoading(text = 'Memuatkan...') {
+        document.getElementById('loading-text').textContent = text;
+        document.getElementById('loading-overlay').style.display = 'flex';
+    }
+    function hideLoading() {
+        document.getElementById('loading-overlay').style.display = 'none';
+    }
+
+    let toastTimer;
+    function showToast(msg = '✔️ Perubahan Disimpan') {
+        const t = document.getElementById('save-toast');
+        t.textContent = msg;
+        t.style.opacity = '1';
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => { t.style.opacity = '0'; }, 2500);
+    }
+
+</script>
+</body>
+</html>
