@@ -869,35 +869,34 @@
     }
 
     // ================================================================
-    // GOOGLE APPS SCRIPT API CALLS
+    // GOOGLE APPS SCRIPT API CALLS (semua guna GET untuk elak CORS)
     // ================================================================
     async function apiCall(action, payload = {}) {
         if (!isConfigured()) return null;
         try {
-            showLoading('Menyambung ke pelayan...');
             const params = new URLSearchParams({ action, ...payload });
-            const res = await fetch(CONFIG.APPS_SCRIPT_URL + '?' + params.toString());
-            const json = await res.json();
-            hideLoading();
-            return json;
+            const url = CONFIG.APPS_SCRIPT_URL + '?' + params.toString();
+            const res = await fetch(url, { redirect: 'follow' });
+            const text = await res.text();
+            return JSON.parse(text);
         } catch (e) {
-            hideLoading();
             console.warn('API call gagal, guna localStorage:', e);
             return null;
         }
     }
 
+    // Guna GET untuk semua operasi (POST tidak diperlukan)
     async function apiPost(action, body = {}) {
         if (!isConfigured()) return null;
         try {
-            const res = await fetch(CONFIG.APPS_SCRIPT_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ action, ...body })
+            // Serialize arrays/objects as JSON strings for GET params
+            const payload = {};
+            Object.keys(body).forEach(k => {
+                payload[k] = typeof body[k] === 'object' ? JSON.stringify(body[k]) : body[k];
             });
-            return await res.json();
+            return await apiCall(action, payload);
         } catch (e) {
-            console.warn('POST gagal:', e);
+            console.warn('apiPost gagal:', e);
             return null;
         }
     }
@@ -981,19 +980,25 @@
     // LOAD DATA
     // ================================================================
     async function loadData() {
-        showLoading('Memuatkan data...');
+        showLoading('Memuatkan data dari Google Sheets...');
         let data = null;
 
         if (isConfigured()) {
             const result = await apiCall('getData');
             if (result && result.success) {
                 data = result.data;
+                document.getElementById('info-conn').textContent = '🟢 Google Sheets (Dalam Talian)';
+            } else {
+                document.getElementById('info-conn').textContent = '🔴 Gagal sambung — guna data tempatan';
             }
         }
 
         if (!data) {
-            // Fallback to localStorage
             data = getDataLocal();
+            document.getElementById('info-conn').textContent = '🟡 Penyimpanan Tempatan (Offline)';
+        } else {
+            // Sync ke localStorage sebagai backup
+            saveDataLocal(data);
         }
 
         allData = data;
