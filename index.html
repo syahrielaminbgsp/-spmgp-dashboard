@@ -806,7 +806,7 @@
     const CONFIG = {
         // LANGKAH 4: Letak URL Google Apps Script anda di sini
         // Contoh: 'https://script.google.com/macros/s/AKfycbxXXXXX/exec'
-        APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw9srUeDgjeeGOtP8sruUrRJ9zO1-JBQ3bPQFi6DFrbPPHDuTd7adnDxQGZazVMzTI6EQ/exec',
+        APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbw6inhvVQINgcqqCOYGZqn_EP6cbCe0uUXu-eiEhRUt379Ca7pVILUogHIClF1jJtjGfg/exec',
 
         // Nama sheet dalam Google Sheets anda
         DATA_SHEET: 'Data',
@@ -869,36 +869,51 @@
     }
 
     // ================================================================
-    // GOOGLE APPS SCRIPT API CALLS (semua guna GET untuk elak CORS)
+    // GOOGLE APPS SCRIPT API CALLS (no-cors mode + localStorage sync)
     // ================================================================
-    async function apiCall(action, payload = {}) {
-        if (!isConfigured()) return null;
-        try {
-            const params = new URLSearchParams({ action, ...payload });
+    function apiCall(action, payload = {}) {
+        return new Promise((resolve) => {
+            if (!isConfigured()) { resolve(null); return; }
+
+            const cbName = 'cb_' + Date.now() + '_' + Math.floor(Math.random() * 99999);
+
+            const timer = setTimeout(() => {
+                window[cbName] = null;
+                const el = document.getElementById(cbName);
+                if (el) el.remove();
+                resolve(null);
+            }, 12000);
+
+            window[cbName] = function(data) {
+                clearTimeout(timer);
+                window[cbName] = null;
+                const el = document.getElementById(cbName);
+                if (el) el.remove();
+                resolve(data);
+            };
+
+            const params = new URLSearchParams({ action, callback: cbName, t: Date.now(), ...payload });
             const url = CONFIG.APPS_SCRIPT_URL + '?' + params.toString();
-            const res = await fetch(url, { redirect: 'follow' });
-            const text = await res.text();
-            return JSON.parse(text);
-        } catch (e) {
-            console.warn('API call gagal, guna localStorage:', e);
-            return null;
-        }
+
+            const s = document.createElement('script');
+            s.id = cbName;
+            s.src = url;
+            s.onerror = () => {
+                clearTimeout(timer);
+                window[cbName] = null;
+                s.remove();
+                resolve(null);
+            };
+            document.body.appendChild(s);
+        });
     }
 
-    // Guna GET untuk semua operasi (POST tidak diperlukan)
-    async function apiPost(action, body = {}) {
-        if (!isConfigured()) return null;
-        try {
-            // Serialize arrays/objects as JSON strings for GET params
-            const payload = {};
-            Object.keys(body).forEach(k => {
-                payload[k] = typeof body[k] === 'object' ? JSON.stringify(body[k]) : body[k];
-            });
-            return await apiCall(action, payload);
-        } catch (e) {
-            console.warn('apiPost gagal:', e);
-            return null;
-        }
+    function apiPost(action, body = {}) {
+        const payload = {};
+        Object.keys(body).forEach(k => {
+            payload[k] = typeof body[k] === 'object' ? JSON.stringify(body[k]) : String(body[k]);
+        });
+        return apiCall(action, payload);
     }
 
     // ================================================================
