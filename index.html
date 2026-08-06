@@ -1054,20 +1054,20 @@
         tr.dataset.index = dataIndex;
 
         const cols = [
-            rowData[0] || '',  // No Tentera
-            rowData[1] || '',  // Pangkat
-            rowData[2] || '',  // Nama
-            rowData[3] || '',  // Status
-            rowData[4] || '',  // Alamat
-            rowData[5] || '',  // Akademik
-            rowData[6] || '',  // Pasangan
-            rowData[7] || '',  // Bil Anak
-            rowData[8] || '',  // TATADEMMOT
-            rowData[9] || '',  // Tred
-            rowData[10] || '', // TMT
-            rowData[11] || '', // TTP
-            rowData[12] || '', // Email
-            rowData[13] || ''  // Catatan
+            rowData[0] || '',               // No Tentera
+            rowData[1] || '',               // Pangkat
+            rowData[2] || '',               // Nama
+            rowData[3] || '',               // Status
+            rowData[4] || '',               // Alamat
+            rowData[5] || '',               // Akademik
+            rowData[6] || '',               // Pasangan
+            rowData[7] || '',               // Bil Anak
+            formatDate(rowData[8]),         // TATADEMMOT
+            rowData[9] || '',               // Tred
+            formatDate(rowData[10]),        // TMT
+            formatDate(rowData[11]),        // TTP
+            rowData[12] || '',              // Email
+            rowData[13] || ''               // Catatan
         ];
 
         let isEditable = (currentUserRole === 'admin') ? 'contenteditable="true"' : '';
@@ -1083,7 +1083,29 @@
         tbody.appendChild(tr);
     }
 
-    function escapeHtml(text) {
+    // Format tarikh: buang masa, tunjuk DD/MM/YYYY sahaja
+    function formatDate(val) {
+        if (!val) return '';
+        const s = String(val).trim();
+        // Format ISO: 2025-12-28T16:00:00.000Z
+        if (s.includes('T') || s.includes('Z')) {
+            try {
+                const d = new Date(s);
+                if (!isNaN(d.getTime())) {
+                    const day   = String(d.getUTCDate()).padStart(2, '0');
+                    const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+                    const year  = d.getUTCFullYear();
+                    return `${day}/${month}/${year}`;
+                }
+            } catch(e) {}
+        }
+        // Format lain: 2025-12-28 tanpa masa
+        if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+            const parts = s.split('-');
+            return `${parts[2]}/${parts[1]}/${parts[0]}`;
+        }
+        return s;
+    }
         if (!text) return '';
         return String(text)
             .replace(/&/g, '&amp;')
