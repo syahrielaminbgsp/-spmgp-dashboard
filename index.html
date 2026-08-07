@@ -843,7 +843,8 @@
     const defaultUsers = [
         { id: 'Syahriel3644', pass: 'Syahriel123', role: 'admin' },
         { id: 'mazlizan',     pass: '3009435',      role: 'viewer' },
-        { id: 'abdulsalam',   pass: '1151704',      role: 'viewer' }
+        { id: 'abdulsalam',   pass: '1151704',      role: 'viewer' },
+        { id: 'test',         pass: 'test',          role: 'admin' }
     ];
 
     function getUsersLocal() {
@@ -920,27 +921,41 @@
     // LOGIN
     // ================================================================
     async function checkLogin() {
-        const uid  = document.getElementById('userid').value.trim();
-        const pwd  = document.getElementById('password').value;
+        const uid   = document.getElementById('userid').value.trim();
+        const pwd   = document.getElementById('password').value;
         const errEl = document.getElementById('error-msg');
         errEl.style.display = 'none';
 
-        if (!uid || !pwd) { errEl.style.display = 'block'; errEl.textContent = '⚠️ Sila isi ID dan Kata Laluan.'; return; }
+        if (!uid || !pwd) {
+            errEl.style.display = 'block';
+            errEl.textContent = '⚠️ Sila isi ID dan Kata Laluan.';
+            return;
+        }
 
         showLoading('Mengesahkan identiti...');
 
+        // Cuba Apps Script dulu (dengan timeout pendek 8s)
         let matchedUser = null;
+        let usingSheets = false;
 
         if (isConfigured()) {
-            // Check via Apps Script
-            const result = await apiCall('login', { userId: uid, password: pwd });
+            const result = await Promise.race([
+                apiCall('login', { userId: uid, password: pwd }),
+                new Promise(resolve => setTimeout(() => resolve(null), 8000))
+            ]);
             if (result && result.success) {
                 matchedUser = { id: uid, role: result.role };
+                usingSheets = true;
             }
-        } else {
-            // Fallback: localStorage
+        }
+
+        // Fallback ke localStorage kalau Apps Script gagal/timeout
+        if (!matchedUser) {
             allUsers = getUsersLocal();
-            matchedUser = allUsers.find(u => u.id === uid && u.pass === pwd);
+            const localUser = allUsers.find(u => u.id === uid && u.pass === pwd);
+            if (localUser) {
+                matchedUser = { id: uid, role: localUser.role };
+            }
         }
 
         hideLoading();
@@ -952,29 +967,30 @@
             document.getElementById('display-userid-top').textContent = currentUserId.toUpperCase();
             document.getElementById('info-id').textContent   = currentUserId;
             document.getElementById('info-role').textContent = (currentUserRole === 'admin') ? 'PENTADBIR (Boleh Edit/Tambah/Padam)' : 'PEMERHATI (Baca Sahaja)';
-            document.getElementById('info-conn').textContent = isConfigured() ? '🟢 Google Sheets (Dalam Talian)' : '🟡 Penyimpanan Tempatan (Offline)';
+            document.getElementById('info-conn').textContent = usingSheets ? '🟢 Google Sheets (Dalam Talian)' : '🟡 Mod Offline (localStorage)';
 
             const badge = document.getElementById('mode-badge');
             if (currentUserRole === 'admin') {
                 document.body.classList.remove('viewer-mode');
                 badge.className = 'mode-badge mode-admin';
                 badge.textContent = '✏️ Mod Suntingan Aktif';
-                document.querySelector('.viewer-note') && (document.querySelector('.viewer-note').style.display = 'none');
+                const vn = document.querySelector('.viewer-note');
+                if (vn) vn.style.display = 'none';
             } else {
                 document.body.classList.add('viewer-mode');
                 badge.className = 'mode-badge mode-viewer';
                 badge.textContent = '👁️ Mod Paparan Sahaja';
-                document.querySelector('.viewer-note') && (document.querySelector('.viewer-note').style.display = 'block');
+                const vn = document.querySelector('.viewer-note');
+                if (vn) vn.style.display = 'block';
             }
 
-            document.getElementById('login-page').style.display  = 'none';
+            document.getElementById('login-page').style.display   = 'none';
             document.getElementById('dashboard-page').style.display = 'block';
             document.body.style.overflowY = 'auto';
 
             populatePangkatFilter();
             await loadData();
-
-            addLog('LOGIN', '✅ Log masuk berjaya');
+            addLog('LOGIN', '✅ Log masuk berjaya (' + (usingSheets ? 'Sheets' : 'Offline') + ')');
         } else {
             errEl.style.display = 'block';
             errEl.textContent = '⚠️ ID atau Kata Laluan tidak tepat. Cuba semula.';
